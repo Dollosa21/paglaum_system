@@ -1,0 +1,15 @@
+kind: wasmer.io/App.v0
+owner: dollosa21
+name: paglaum-system-portal
+package: .
+
+capabilities:
+  database:
+    engine: mysql
+
+locality:
+  regions:
+    - fr-roub1
+
+scaling:
+  mode: single_concurrency
