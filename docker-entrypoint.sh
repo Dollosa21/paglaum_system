@@ -2,7 +2,7 @@
 set -eu
 
 export DB_CONNECTION="${DB_CONNECTION:-sqlite}"
-export DB_DATABASE="${DB_DATABASE:-/var/www/html/database/database.sqlite}"
+export DB_DATABASE="${DB_DATABASE:-${DB_NAME:-/var/www/html/database/database.sqlite}}"
 export PORT="${PORT:-10000}"
 export APP_ENV="${APP_ENV:-production}"
 export APP_DEBUG="${APP_DEBUG:-false}"
