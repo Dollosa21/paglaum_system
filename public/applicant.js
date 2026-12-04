@@ -55,7 +55,13 @@
         'Password reset link sent': 'Naipadala ang link sa pag-reset ng password',
         'If an applicant account matches that email, a password reset link has been sent.': 'Kung may katugmang account sa email na iyon, naipadala na ang link sa pag-reset ng password.',
         'This reset link is invalid or expired. Request a new one.': 'Hindi wasto o paso na ang link. Humiling ng bagong link.',
-        'Your password has been reset. You can now sign in.': 'Napaltan na ang password mo. Maaari ka nang mag-login.'
+        'Your password has been reset. You can now sign in.': 'Napaltan na ang password mo. Maaari ka nang mag-login.',
+        'Uploading application…': 'Ipinapasa ang aplikasyon…', 'Uploading documents…': 'Ipinapasa ang mga dokumento…',
+        'Finishing submission…': 'Tinatapos ang pagpasa…', 'Each document must be 10 MB or less.': 'Dapat 10 MB o mas maliit ang bawat dokumento.',
+        'The combined size of all documents must be 30 MB or less.': 'Dapat 30 MB o mas maliit ang kabuuang laki ng mga dokumento.',
+        'Upload failed. Check your connection and try again.': 'Hindi naipasa. Suriin ang koneksyon at subukan muli.',
+        'Received an unreadable server response. Refresh and check your application before retrying.': 'Hindi mabasa ang tugon ng server. I-refresh at tingnan muna ang aplikasyon bago subukang muli.',
+        'Use a PDF, JPG, or PNG file. Convert HEIC/HEIF phone photos to JPG first.': 'Gumamit ng PDF, JPG, o PNG. I-convert muna sa JPG ang HEIC/HEIF na litrato mula sa phone.'
     });
     let language = localStorage.getItem('applicantLanguage') === 'fil' ? 'fil' : 'en';
     const tr = (text) => language === 'fil' ? (translations[text] || text) : text;
@@ -94,6 +100,90 @@
         if (!response.ok) throw new Error(payload?.message || `Request failed (${response.status}).`);
         return payload;
     };
+    const uploadWithProgress = async (path, body, onProgress) => {
+        const send = () => new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('POST', `${appBase}/${path.replace(/^\//, '')}`);
+            request.withCredentials = true;
+            request.setRequestHeader('Accept', 'application/json');
+            if (csrfToken) request.setRequestHeader('X-CSRF-TOKEN', csrfToken);
+            request.upload.addEventListener('progress', (event) => {
+                onProgress(event.lengthComputable ? Math.min(100, Math.round((event.loaded / event.total) * 100)) : null);
+            });
+            request.addEventListener('load', () => {
+                let payload = {};
+                try {
+                    payload = request.responseText ? JSON.parse(request.responseText) : null;
+                } catch {
+                    if (request.status >= 200 && request.status < 300) {
+                        reject(new Error(tr('Received an unreadable server response. Refresh and check your application before retrying.')));
+                        return;
+                    }
+                }
+                if (request.status >= 200 && request.status < 300 && (!payload || typeof payload !== 'object' || Array.isArray(payload))) {
+                    reject(new Error(tr('Received an unreadable server response. Refresh and check your application before retrying.')));
+                    return;
+                }
+                resolve({ status: request.status, payload });
+            });
+            request.addEventListener('error', () => reject(new Error(tr('Upload failed. Check your connection and try again.'))));
+            request.addEventListener('abort', () => reject(new Error(tr('Upload failed. Check your connection and try again.'))));
+            request.send(body);
+        });
+        let response = await send();
+        if (response.status === 419 && path !== 'auth/token') {
+            await refreshToken();
+            response = await send();
+        }
+        if (response.status < 200 || response.status >= 300) {
+            throw new Error(response.payload?.message || `Request failed (${response.status}).`);
+        }
+        return response.payload;
+    };
+    const beginUpload = (form, button, status, busyLabel) => {
+        const progress = document.querySelector('#uploadProgress');
+        const originalLabel = button.innerHTML;
+        form.dataset.uploading = 'true';
+        form.setAttribute('aria-busy', 'true');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.innerHTML = `${escapeHtml(tr(busyLabel))}<span class="button-spinner" aria-hidden="true"></span>`;
+        progress.hidden = false;
+        progress.classList.add('is-indeterminate');
+        progress.querySelector('span').style.transform = '';
+        progress.setAttribute('aria-label', tr(busyLabel));
+        progress.removeAttribute('aria-valuenow');
+        const update = (percent) => {
+            if (percent === null) return;
+            if (percent >= 100) {
+                progress.classList.add('is-indeterminate');
+                progress.removeAttribute('aria-valuenow');
+                status.textContent = tr('Finishing submission…');
+                return;
+            }
+            progress.classList.remove('is-indeterminate');
+            progress.querySelector('span').style.transform = `scaleX(${percent / 100})`;
+            progress.setAttribute('aria-valuenow', String(percent));
+            status.textContent = `${tr(busyLabel)} ${percent}%`;
+        };
+        let finished = false;
+        return {
+            update,
+            finish: () => {
+                if (finished) return;
+                finished = true;
+                delete form.dataset.uploading;
+                form.removeAttribute('aria-busy');
+                button.disabled = false;
+                button.removeAttribute('aria-busy');
+                button.innerHTML = originalLabel;
+                progress.hidden = true;
+                progress.classList.add('is-indeterminate');
+                progress.querySelector('span').style.transform = '';
+                progress.removeAttribute('aria-valuenow');
+            }
+        };
+    };
     const refreshToken = async () => {
         const result = await api('auth/token');
         csrfToken = result.token;
@@ -106,6 +196,16 @@
         toast.classList.add('is-visible');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 3200);
+    };
+    const isSupportedDocument = (file) => {
+        const extension = file.name.split('.').pop().toLowerCase();
+        const mimeTypes = {
+            pdf: ['application/pdf', 'application/x-pdf'],
+            jpg: ['image/jpeg', 'image/pjpeg'],
+            jpeg: ['image/jpeg', 'image/pjpeg'],
+            png: ['image/png']
+        };
+        return Boolean(mimeTypes[extension] && (!file.type || mimeTypes[extension].includes(file.type.toLowerCase())));
     };
     const setAccessMessage = (message, isError = true) => {
         const target = document.querySelector('#accessMessage');
@@ -393,13 +493,23 @@
         const form = event.target.closest('[data-missing-upload]');
         if (!form) return;
         event.preventDefault();
+        if (form.dataset.uploading === 'true') return;
         const message = form.querySelector('[data-upload-message]');
+        message.textContent = '';
+        message.classList.remove('is-error');
         const payload = new FormData();
         let index = 0;
+        let totalSize = 0;
+        let invalidSize = false;
+        let invalidFormat = false;
         form.querySelectorAll('[data-missing-file]').forEach((input) => {
             if (!input.files?.[0]) return;
+            const file = input.files[0];
+            if (!isSupportedDocument(file)) invalidFormat = true;
+            if (file.size > 10 * 1024 * 1024) invalidSize = true;
+            totalSize += file.size;
             payload.append(`documents[${index}][type]`, input.dataset.missingFile);
-            payload.append(`documents[${index}][file]`, input.files[0]);
+            payload.append(`documents[${index}][file]`, file);
             index += 1;
         });
         if (!index) {
@@ -407,14 +517,24 @@
             message.classList.add('is-error');
             return;
         }
+        if (invalidFormat || invalidSize || totalSize > 30 * 1024 * 1024) {
+            message.textContent = tr(invalidFormat ? 'Use a PDF, JPG, or PNG file. Convert HEIC/HEIF phone photos to JPG first.' : invalidSize ? 'Each document must be 10 MB or less.' : 'The combined size of all documents must be 30 MB or less.');
+            message.classList.add('is-error');
+            return;
+        }
+        const button = form.querySelector('button[type="submit"]');
+        const upload = beginUpload(form, button, message, 'Uploading documents…');
         try {
-            await api(`applicant/applications/${encodeURIComponent(form.dataset.missingUpload)}/documents`, { method: 'POST', body: payload });
+            await uploadWithProgress(`applicant/applications/${encodeURIComponent(form.dataset.missingUpload)}/documents`, payload, upload.update);
+            upload.finish();
             await loadApplications();
             await loadNotifications(true);
             showToast(language === 'fil' ? 'Naipasa na ang mga dokumento.' : 'Documents submitted.');
         } catch (error) {
             message.textContent = error.message;
             message.classList.add('is-error');
+        } finally {
+            upload.finish();
         }
     });
     document.querySelector('#loginForm').addEventListener('submit', async (event) => {
@@ -440,6 +560,7 @@
     document.querySelector('#applicationForm').addEventListener('submit', async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
+        if (form.dataset.uploading === 'true') return;
         const type = document.querySelector('#applicationType').value;
         const message = document.querySelector('#applicationMessage');
         message.textContent = '';
@@ -450,12 +571,37 @@
             if (value instanceof File) continue;
             payload.append(`data[${name}]`, value);
         }
+        let totalSize = 0;
+        let invalidSize = false;
+        let invalidFormat = false;
+        let missingFile = false;
         [...documentRows.children].forEach((row, index) => {
+            const file = row.querySelector('[data-document-file]').files[0];
+            if (!file) {
+                missingFile = true;
+                return;
+            }
+            if (!isSupportedDocument(file)) invalidFormat = true;
+            if (file.size > 10 * 1024 * 1024) invalidSize = true;
+            totalSize += file.size;
             payload.append(`documents[${index}][type]`, row.querySelector('[data-document-type]').value);
-            payload.append(`documents[${index}][file]`, row.querySelector('[data-document-file]').files[0]);
+            payload.append(`documents[${index}][file]`, file);
         });
+        if (missingFile) {
+            message.textContent = language === 'fil' ? 'Pumili ng file para sa bawat dokumentong idinaragdag.' : 'Choose a file for each document you add.';
+            message.classList.add('is-error');
+            return;
+        }
+        if (invalidFormat || invalidSize || totalSize > 30 * 1024 * 1024) {
+            message.textContent = tr(invalidFormat ? 'Use a PDF, JPG, or PNG file. Convert HEIC/HEIF phone photos to JPG first.' : invalidSize ? 'Each document must be 10 MB or less.' : 'The combined size of all documents must be 30 MB or less.');
+            message.classList.add('is-error');
+            return;
+        }
+        const button = form.querySelector('button[type="submit"]');
+        const upload = beginUpload(form, button, message, 'Uploading application…');
         try {
-            const result = await api('applicant/applications', { method: 'POST', body: payload });
+            const result = await uploadWithProgress('applicant/applications', payload, upload.update);
+            upload.finish();
             form.reset();
             documentRows.replaceChildren();
             addDocumentRow();
@@ -469,6 +615,8 @@
         } catch (error) {
             message.textContent = error.message;
             message.classList.add('is-error');
+        } finally {
+            upload.finish();
         }
     });
     document.querySelector('#logoutButton').addEventListener('click', async () => {
