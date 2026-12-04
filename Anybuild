@@ -1,0 +1,28 @@
+load("//anybuild/tools:laravel.bzl", "laravel_build", "laravel_config")
+load("//anybuild/tools:php.bzl", "php_serve")
+
+config = laravel_config(
+    schema = 1,
+    composer_enable = True,
+    composer_build_script = "post-autoload-dump",
+    php_framework = "laravel",
+    php_public_dir = "public",
+    php_version = "8.3.29",
+    phpix = False,
+)
+
+build = laravel_build(config)
+
+php_serve(
+    config,
+    build,
+    name = "paglaum-system-portal",
+    provider = "laravel",
+    commands = {
+        "start": "php -S 0.0.0.0:8080 -t public wasmer-router.php",
+        "after_deploy": "php artisan migrate --force",
+    },
+    prepare = [
+        run("mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache storage/framework/testing storage/logs bootstrap/cache"),
+    ],
+)
