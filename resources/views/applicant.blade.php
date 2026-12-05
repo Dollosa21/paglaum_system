@@ -10,9 +10,9 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="app-base" content="{{ $appBase }}">
     <title>Applicant Portal | Barangay Paglaum</title>
-    <link rel="stylesheet" href="{{ $appBase }}/applicant.css?v=8">
+    <link rel="stylesheet" href="{{ $appBase }}/applicant.css?v=9">
     <script src="{{ $appBase }}/password-toggle.js" defer></script>
-    <script src="{{ $appBase }}/applicant.js?v=17" defer></script>
+    <script src="{{ $appBase }}/applicant.js?v=18" defer></script>
 </head>
 <body>
     <div class="upload-progress is-indeterminate" id="uploadProgress" role="progressbar" aria-label="Submitting application" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
@@ -22,13 +22,14 @@
             <a class="wordmark" href="{{ $appBase }}/applicant"><span class="seal">P</span><span><strong>BARANGAY PAGLAUM</strong><small>Binalbagan, Negros Occidental</small></span></a>
             <div class="access-copy"><p class="eyebrow">Applicant portal</p><h1>Your application,<br>in one place.</h1><p>Apply for student assistance, community benefits, or livelihood support and follow each review update here.</p></div>
             <div class="access-tabs" role="tablist"><button type="button" class="access-tab is-active" data-auth-tab="login">Sign in</button><button type="button" class="access-tab" data-auth-tab="register">Create account</button></div>
-            @if (config('services.google.client_id') && config('services.google.client_secret'))
-                <a class="google-sign-in" data-google-auth href="{{ route('applicant.google.redirect') }}"><span aria-hidden="true">G</span> Continue with Google</a>
-            @endif
             <form class="access-form" id="loginForm">
                 <label>Email address<input name="email" type="email" autocomplete="username" required></label>
                 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
                 <button class="button button-primary" type="submit">Sign in</button>
+                @if (config('services.google.client_id') && config('services.google.client_secret'))
+                    <div class="auth-divider"><span>or</span></div>
+                    <a class="google-sign-in" data-google-auth href="{{ route('applicant.google.redirect') }}"><span aria-hidden="true">G</span> Continue with Google</a>
+                @endif
             </form>
             <button class="forgot-password-link" id="showForgotPassword" type="button">Forgot password?</button>
             <form class="access-form recovery-form" id="forgotPasswordForm" hidden>

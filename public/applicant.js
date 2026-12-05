@@ -63,7 +63,7 @@
         'New password': 'Bagong password', 'Confirm new password': 'Kumpirmahin ang bagong password',
         'Reset password': 'I-reset ang password', 'Choose a new password for your applicant account.': 'Pumili ng bagong password para sa iyong account ng aplikante.',
         'Enter the email address for your applicant account. If it matches, we will send a reset link.': 'Ilagay ang email ng iyong account. Kung may katugmang account, magpapadala kami ng link sa pag-reset.',
-        'Continue with Google': 'Magpatuloy gamit ang Google',
+        'Continue with Google': 'Magpatuloy gamit ang Google', 'or': 'o',
         'Google sign-in was cancelled. You can try again or use your email and password.': 'Kinansela ang pag-sign in sa Google. Maaari mong subukan muli o gamitin ang iyong email at password.',
         'Google sign-in is not set up yet. Please use your email and password for now.': 'Hindi pa naka-set up ang pag-sign in sa Google. Gamitin muna ang iyong email at password.',
         'Your Google sign-in session expired. Please try again.': 'Nag-expire ang session sa pag-sign in sa Google. Subukan muli.',

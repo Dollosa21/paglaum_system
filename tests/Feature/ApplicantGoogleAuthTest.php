@@ -116,6 +116,23 @@ class ApplicantGoogleAuthTest extends TestCase
             ->assertRedirect(route('applicant.portal', ['google_error' => 'not_configured']));
     }
 
+    public function test_google_button_appears_below_the_applicant_login_fields(): void
+    {
+        $html = $this->get(route('applicant.portal'))
+            ->assertOk()
+            ->getContent();
+
+        $signInButton = strpos($html, 'class="button button-primary" type="submit">Sign in</button>');
+        $divider = strpos($html, '<div class="auth-divider"><span>or</span></div>');
+        $googleButton = strpos($html, 'data-google-auth');
+
+        $this->assertNotFalse($signInButton);
+        $this->assertNotFalse($divider);
+        $this->assertNotFalse($googleButton);
+        $this->assertLessThan($divider, $signInButton);
+        $this->assertLessThan($googleButton, $divider);
+    }
+
     private function googleUser(array $attributes = []): GoogleUser
     {
         return GoogleUser::fake(array_merge([
