@@ -9,6 +9,17 @@
     const resetLinkParameters = new URLSearchParams(window.location.search);
     const resetLinkToken = resetLinkParameters.get('token') || '';
     const resetLinkEmail = resetLinkParameters.get('email') || '';
+    const googleAuthErrorMessages = {
+        cancelled: 'Google sign-in was cancelled. You can try again or use your email and password.',
+        not_configured: 'Google sign-in is not set up yet. Please use your email and password for now.',
+        session_expired: 'Your Google sign-in session expired. Please try again.',
+        provider_error: 'Google sign-in could not be completed. Please try again.',
+        unverified_email: 'Use a Google account with a verified email address.',
+        reserved_email: 'This email belongs to a staff or administrator account. Use a different applicant email.',
+        account_linked: 'This applicant account is linked to a different Google account. Contact the Barangay office for help.',
+        inactive_account: 'This applicant account is inactive. Contact the Barangay office for help.'
+    };
+    const googleSignInButton = document.querySelector('[data-google-auth]');
     const documentTypes = ['Valid barangay ID', 'School enrollment document', 'Proof of residency', 'Report card / grades', 'Certificate of indigency', 'Medical certificate', 'Senior citizen ID', 'Project proposal', 'Other supporting document'];
     let requirementRules = [];
     let activeDocumentTypes = ['Valid barangay ID', 'School enrollment document'];
@@ -52,6 +63,15 @@
         'New password': 'Bagong password', 'Confirm new password': 'Kumpirmahin ang bagong password',
         'Reset password': 'I-reset ang password', 'Choose a new password for your applicant account.': 'Pumili ng bagong password para sa iyong account ng aplikante.',
         'Enter the email address for your applicant account. If it matches, we will send a reset link.': 'Ilagay ang email ng iyong account. Kung may katugmang account, magpapadala kami ng link sa pag-reset.',
+        'Continue with Google': 'Magpatuloy gamit ang Google',
+        'Google sign-in was cancelled. You can try again or use your email and password.': 'Kinansela ang pag-sign in sa Google. Maaari mong subukan muli o gamitin ang iyong email at password.',
+        'Google sign-in is not set up yet. Please use your email and password for now.': 'Hindi pa naka-set up ang pag-sign in sa Google. Gamitin muna ang iyong email at password.',
+        'Your Google sign-in session expired. Please try again.': 'Nag-expire ang session sa pag-sign in sa Google. Subukan muli.',
+        'Google sign-in could not be completed. Please try again.': 'Hindi nakumpleto ang pag-sign in sa Google. Subukan muli.',
+        'Use a Google account with a verified email address.': 'Gumamit ng Google account na may beripikadong email address.',
+        'This email belongs to a staff or administrator account. Use a different applicant email.': 'Para ito sa staff o administrator account. Gumamit ng ibang email para sa aplikante.',
+        'This applicant account is linked to a different Google account. Contact the Barangay office for help.': 'Naka-link ang account na ito sa ibang Google account. Makipag-ugnayan sa tanggapan ng Barangay para sa tulong.',
+        'This applicant account is inactive. Contact the Barangay office for help.': 'Hindi aktibo ang account na ito. Makipag-ugnayan sa tanggapan ng Barangay para sa tulong.',
         'Password reset link sent': 'Naipadala ang link sa pag-reset ng password',
         'If an applicant account matches that email, a password reset link has been sent.': 'Kung may katugmang account sa email na iyon, naipadala na ang link sa pag-reset ng password.',
         'This reset link is invalid or expired. Request a new one.': 'Hindi wasto o paso na ang link. Humiling ng bagong link.',
@@ -415,6 +435,7 @@
         document.querySelector('#forgotPasswordForm').hidden = true;
         document.querySelector('#resetPasswordForm').hidden = true;
         document.querySelector('#showForgotPassword').hidden = register;
+        if (googleSignInButton) googleSignInButton.hidden = false;
         setAccessMessage('');
     }));
     document.querySelector('#showForgotPassword').addEventListener('click', () => {
@@ -424,6 +445,7 @@
         document.querySelector('#resetPasswordForm').hidden = true;
         document.querySelector('#showForgotPassword').hidden = true;
         document.querySelectorAll('[data-auth-tab]').forEach((tab) => { tab.hidden = true; });
+        if (googleSignInButton) googleSignInButton.hidden = true;
         document.querySelector('#forgotPasswordForm [name="email"]').value = document.querySelector('#loginForm [name="email"]').value;
         setAccessMessage('');
     });
@@ -432,6 +454,7 @@
         document.querySelector('#loginForm').hidden = false;
         document.querySelector('#showForgotPassword').hidden = false;
         document.querySelectorAll('[data-auth-tab]').forEach((tab) => { tab.hidden = false; });
+        if (googleSignInButton) googleSignInButton.hidden = false;
         setAccessMessage('');
     });
     document.querySelector('#forgotPasswordForm').addEventListener('submit', async (event) => {
@@ -648,12 +671,20 @@
     switchFields();
     updateRequiredDocuments();
     applyLanguage();
+    const googleAuthError = resetLinkParameters.get('google_error');
+    if (googleAuthError) {
+        setAccessMessage(googleAuthErrorMessages[googleAuthError] || googleAuthErrorMessages.provider_error);
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('google_error');
+        history.replaceState({}, '', cleanUrl);
+    }
     if (resetLinkToken) {
         document.querySelector('#loginForm').hidden = true;
         document.querySelector('#registerForm').hidden = true;
         document.querySelector('#forgotPasswordForm').hidden = true;
         document.querySelector('#showForgotPassword').hidden = true;
         document.querySelectorAll('[data-auth-tab]').forEach((tab) => { tab.hidden = true; });
+        if (googleSignInButton) googleSignInButton.hidden = true;
         document.querySelector('#resetPasswordForm').hidden = false;
         document.querySelector('#resetToken').value = resetLinkToken;
         document.querySelector('#resetEmail').value = resetLinkEmail;

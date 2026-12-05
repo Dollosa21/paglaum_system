@@ -14,7 +14,7 @@ class ApplicantAccount extends Authenticatable
 
     protected $fillable = ['name', 'email', 'password', 'is_active'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'google_id'];
 
     protected function casts(): array
     {

@@ -18,13 +18,21 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\DatabaseBackupController;
 use App\Http\Controllers\ProgramQualificationRuleController;
 use App\Http\Controllers\StaffAccountController;
+use App\Http\Controllers\ApplicantGoogleAuthController;
 
 Route::get('/', fn () => view('applicant'));
 
 Route::get('/admin', fn () => view('programs', ['portalRole' => 'administrator']));
 Route::get('/staff', fn () => view('programs', ['portalRole' => 'staff']));
-Route::get('/applicant', fn () => view('applicant'));
+Route::get('/applicant', fn () => view('applicant'))->name('applicant.portal');
+Route::view('/privacy', 'privacy')->name('privacy');
 Route::get('/applicant/reset-password', fn () => view('applicant'));
+Route::get('/auth/applicant/google', [ApplicantGoogleAuthController::class, 'redirect'])
+    ->middleware('throttle:10,1')
+    ->name('applicant.google.redirect');
+Route::get('/auth/applicant/google/callback', [ApplicantGoogleAuthController::class, 'callback'])
+    ->middleware('throttle:10,1')
+    ->name('applicant.google.callback');
 
 Route::get('/auth/session', function (Request $request) {
     $portal = $request->query('portal', 'administrator');
