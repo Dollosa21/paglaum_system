@@ -307,6 +307,17 @@
             if (!silent) showToast(error.message || tr('Unable to load notifications.'));
         }
     };
+    const positionNotificationPanel = () => {
+        const panel = document.querySelector('#notificationPanel');
+        if (panel.hidden) return;
+        const bell = document.querySelector('#notificationBell');
+        const bounds = bell.getBoundingClientRect();
+        const panelWidth = Math.min(360, Math.max(0, window.innerWidth - 28));
+        const left = Math.max(14, Math.min(bounds.right - panelWidth, window.innerWidth - panelWidth - 14));
+        const top = Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - 80));
+        panel.style.setProperty('--notification-panel-left', `${left}px`);
+        panel.style.setProperty('--notification-panel-top', `${top}px`);
+    };
     const loadApplications = async () => {
         const list = document.querySelector('#applicationList');
         list.innerHTML = '<div class="empty-state">Loading your applications…</div>';
@@ -456,8 +467,13 @@
         const panel = document.querySelector('#notificationPanel');
         panel.hidden = !panel.hidden;
         document.querySelector('#notificationBell').setAttribute('aria-expanded', String(!panel.hidden));
-        if (!panel.hidden) loadNotifications(true);
+        if (!panel.hidden) {
+            positionNotificationPanel();
+            loadNotifications(true);
+        }
     });
+    window.addEventListener('resize', positionNotificationPanel);
+    window.addEventListener('orientationchange', positionNotificationPanel);
     document.querySelector('#notificationList').addEventListener('click', async (event) => {
         const item = event.target.closest('[data-notification-id]');
         if (!item) return;
