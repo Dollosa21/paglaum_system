@@ -78,6 +78,19 @@ class ApplicantNotificationService
         );
     }
 
+    public static function recordStatusUpdated(int $applicantId, string $reference, string $summary): void
+    {
+        self::send(
+            $applicantId,
+            $reference,
+            'review',
+            'Application record updated',
+            "The barangay updated your application record: {$summary}.",
+            'Na-update ang tala ng aplikasyon',
+            "Na-update ng barangay ang tala ng iyong aplikasyon: {$summary}."
+        );
+    }
+
     public static function documentsReceived(int $applicantId, string $reference): void
     {
         self::send(

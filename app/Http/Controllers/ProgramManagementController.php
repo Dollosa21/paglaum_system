@@ -9,6 +9,7 @@ use App\Models\ProgramQualificationRule;
 use App\Models\ProgramRecord;
 use App\Models\StudentApplication;
 use App\Support\ApplicationRequirements;
+use App\Support\ApplicationDuplicate;
 use App\Support\ApplicantNotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -140,6 +141,7 @@ class ProgramManagementController extends Controller
             ],
         };
         $request->validate($rules);
+        $request->validate(['data.Assistance period' => 'nullable|string|max:120']);
 
         if (isset(self::APPLICATION_MODELS[$type])) return $this->storeApplication($request, $type, $data);
         if ($type === 'attendance') return $this->storeAttendance($request, $data);
@@ -173,15 +175,16 @@ class ProgramManagementController extends Controller
             return response()->json(['message' => 'Choose only the required documents listed for this application.'], 422);
         }
         $data['Received documents'] = array_values($receivedDocuments);
+        $period = ApplicationDuplicate::applyPeriod($data, $type);
 
         $name = in_array($type, ['student', 'beneficiary'], true)
             ? trim(implode(' ', array_filter([$data['First name'], $data['Middle name'] ?? '', $data['Last name']])))
             : trim($data['Applicant / owner name']);
         $model = self::APPLICATION_MODELS[$type];
-        $duplicate = $model::query()->where('full_name', $name)
-            ->when(in_array($type, ['student', 'beneficiary'], true), fn (Builder $query) => $query->whereDate('birth_date', $data['Birth date']))
-            ->when($type === 'livelihood', fn (Builder $query) => $query->where('project_name', $data['Business / project name']))
-            ->first();
+        $matches = ApplicationDuplicate::query($model, $type, $name, $data, $period);
+        $released = (clone $matches)->where('status', 'Released')->first();
+        if ($released) return response()->json(['message' => 'Assistance for this applicant, program, and period has already been released.'], 422);
+        $duplicate = $matches->first();
         if ($duplicate) return response()->json(['message' => 'A matching application already exists (' . $duplicate->reference . ').'], 422);
 
         $record = $model::create([
@@ -190,6 +193,7 @@ class ProgramManagementController extends Controller
             'full_name' => $name,
             'birth_date' => $data['Birth date'] ?? null,
             'program' => in_array($type, ['student', 'beneficiary'], true) ? $data['Assistance program'] : $data['Support requested'],
+            'assistance_period' => $period,
             'project_name' => $type === 'livelihood' ? $data['Business / project name'] : null,
             'status' => 'Pending',
             'data' => $data,
@@ -253,11 +257,12 @@ class ProgramManagementController extends Controller
 
     public function update(Request $request, string $record)
     {
-        abort_unless($request->user()?->role === 'administrator', 403, 'Only an administrator can make application and release decisions.');
+        abort_unless(in_array($request->user()?->role, ['administrator', 'staff'], true), 403);
         if (preg_match('/^(student|beneficiary|livelihood)-(\d+)$/', $record, $matches)) {
             return $this->updateApplication($request, $matches[1], (int) $matches[2]);
         }
         if (! preg_match('/^(attendance|training)-(\d+)$/', $record, $matches)) abort(404);
+        if ($matches[1] === 'training' && $request->user()?->role !== 'administrator') abort(403);
 
         $entry = ProgramRecord::query()->where('type', $matches[1])->findOrFail((int) $matches[2]);
         $allowedStatuses = $entry->type === 'training' ? 'Scheduled,Completed,Cancelled' : 'Present,Absent,Late';
@@ -372,6 +377,7 @@ class ProgramManagementController extends Controller
 
     private function updateApplication(Request $request, string $type, int $id)
     {
+        $staff = $request->user()?->role === 'staff';
         $application = self::APPLICATION_MODELS[$type]::query()->findOrFail($id);
         $previousDetails = $application->safeData();
         if ($previousDetails === null) {
@@ -386,7 +392,28 @@ class ProgramManagementController extends Controller
             'data.verifiedRequirements.*' => 'required|string|max:150',
             'data.Release amount' => 'sometimes|nullable|numeric|min:0|max:9999999999.99',
             'data.Release date' => 'sometimes|nullable|date',
+            'residency_status' => 'sometimes|required|in:Pending Verification,Verified,Not Verified',
+            'residency_notes' => 'sometimes|nullable|string|max:2000',
+            'specimen_signature_status' => 'sometimes|required|in:Pending Verification,Verified,Not Verified',
+            'specimen_signature_notes' => 'sometimes|nullable|string|max:2000',
+            'claiming_status' => 'sometimes|required|in:Not yet released,Unclaimed,Claimed,Rescheduled',
+            'participation_status' => $type === 'livelihood' ? 'sometimes|required|in:Registered,In Training,Completed,Dropped' : 'prohibited',
+            'participation_progress' => $type === 'livelihood' ? 'sometimes|nullable|integer|min:0|max:100' : 'prohibited',
+            'completion_status' => $type === 'livelihood' ? 'sometimes|required|in:Not completed,Completed' : 'prohibited',
+            'completion_date' => $type === 'livelihood' ? 'sometimes|nullable|date' : 'prohibited',
         ]);
+        if ($staff) {
+            $allowed = ['residency_status', 'residency_notes', 'specimen_signature_status', 'specimen_signature_notes', 'claiming_status'];
+            if ($type === 'livelihood') $allowed = array_merge($allowed, ['participation_status', 'participation_progress', 'completion_status', 'completion_date']);
+            if (isset($validated['status']) || isset($validated['data'])
+                || array_diff(array_keys($validated), $allowed)) {
+                return response()->json(['message' => 'Staff may update residency, specimen-signature, claiming, and livelihood participation records only.'], 403);
+            }
+        }
+        if (array_key_exists('Assistance period', $validated['data'] ?? [])
+            && ($validated['data']['Assistance period'] ?? null) !== ($previousDetails['Assistance period'] ?? null)) {
+            return response()->json(['message' => 'The assistance period cannot be changed after the application is submitted.'], 422);
+        }
         foreach (['verifiedRequirements', 'Received documents', 'Documents checked by', 'Documents checked at', 'Pre-approved attendance reference', 'Pre-approved at orientation by', 'Pre-approved at orientation at'] as $protectedKey) {
             if (array_key_exists($protectedKey, $validated['data'] ?? [])
                 && ($validated['data'][$protectedKey] ?? null) !== ($previousDetails[$protectedKey] ?? null)) {
@@ -412,7 +439,31 @@ class ProgramManagementController extends Controller
             if (empty($details['Release date'])) return response()->json(['message' => 'Enter the release date before marking assistance as released.'], 422);
             if (! isset($details['Release amount']) || $details['Release amount'] === '') return response()->json(['message' => 'Enter the release amount. Use 0 for in-kind assistance.'], 422);
         }
-
+        $fieldChanges = [];
+        $previousClaimingStatus = $application->claiming_status;
+        foreach (['residency_status', 'residency_notes', 'specimen_signature_status', 'specimen_signature_notes', 'claiming_status', 'participation_status', 'participation_progress', 'completion_status', 'completion_date'] as $field) {
+            if (! array_key_exists($field, $validated)) continue;
+            $oldValue = $application->{$field};
+            $newValue = $validated[$field];
+            if ((string) ($oldValue ?? '') !== (string) ($newValue ?? '')) $fieldChanges[$field] = ['from' => $oldValue, 'to' => $newValue];
+            $application->{$field} = $newValue;
+            if (in_array($field, ['residency_status', 'specimen_signature_status'], true)) {
+                $prefix = $field === 'residency_status' ? 'residency' : 'specimen_signature';
+                $application->{$prefix . '_checked_by'} = $request->user()->name;
+                $application->{$prefix . '_checked_at'} = now();
+            }
+        }
+        if (array_key_exists('claiming_status', $validated)) {
+            if ($validated['claiming_status'] === 'Claimed') {
+                if ($previousClaimingStatus !== 'Claimed') {
+                    $application->claimed_at = now();
+                    $application->claimed_by = $request->user()->name;
+                }
+            } elseif ($previousClaimingStatus === 'Claimed') {
+                $application->claimed_at = null;
+                $application->claimed_by = null;
+            }
+        }
         if ($newStatus !== $oldStatus) {
             $details['history'] = $details['history'] ?? [];
             $details['history'][] = ['action' => 'Status changed from ' . $oldStatus . ' to ' . $newStatus, 'user_id' => $request->user()->id, 'at' => now()->toIso8601String()];
@@ -431,8 +482,8 @@ class ProgramManagementController extends Controller
         $application->release_amount = $details['Release amount'] ?? null;
         $application->save();
 
-        if ($newStatus !== $oldStatus || isset($validated['data'])) {
-            $this->audit($request, $newStatus !== $oldStatus ? 'application.status_changed' : 'application.updated', $type, $application->id, $application->reference, ['from' => $oldStatus, 'to' => $newStatus]);
+        if ($newStatus !== $oldStatus || isset($validated['data']) || $fieldChanges) {
+            $this->audit($request, $newStatus !== $oldStatus ? 'application.status_changed' : 'application.updated', $type, $application->id, $application->reference, ['from' => $oldStatus, 'to' => $newStatus, 'field_changes' => $fieldChanges]);
         }
 
         if ($application->user_id) {
@@ -441,6 +492,16 @@ class ProgramManagementController extends Controller
                 ApplicantNotificationService::statusChanged($application->user_id, $application->reference, $programName, $newStatus, $details);
             } elseif (($previousDetails['Review note'] ?? null) !== ($details['Review note'] ?? null)) {
                 ApplicantNotificationService::reviewUpdated($application->user_id, $application->reference);
+            }
+            $changedStatuses = array_filter($fieldChanges, fn (array $change, string $field): bool =>
+                in_array($field, ['residency_status', 'specimen_signature_status', 'claiming_status', 'participation_status', 'completion_status'], true)
+                && $change['from'] !== $change['to'], ARRAY_FILTER_USE_BOTH);
+            if ($changedStatuses) {
+                ApplicantNotificationService::recordStatusUpdated(
+                    $application->user_id,
+                    $application->reference,
+                    implode(', ', array_map(fn (string $field, array $change): string => str_replace('_', ' ', $field) . ': ' . ($change['to'] ?? '—'), array_keys($changedStatuses), $changedStatuses))
+                );
             }
 
             $requirements = ApplicationRequirements::for($type, $details['Assistance program'] ?? $application->program)['required_documents'];
@@ -567,6 +628,22 @@ class ProgramManagementController extends Controller
             'intake_channel' => $record->user_id === null ? 'Walk-in' : 'Online',
             'release_date' => $record->release_date?->format('Y-m-d'),
             'release_amount' => $record->release_amount,
+            'assistance_period' => $record->assistance_period,
+            'residency_status' => $record->residency_status,
+            'residency_checked_by' => $record->residency_checked_by,
+            'residency_checked_at' => $record->residency_checked_at?->toISOString(),
+            'residency_notes' => $record->residency_notes,
+            'specimen_signature_status' => $record->specimen_signature_status,
+            'specimen_signature_checked_by' => $record->specimen_signature_checked_by,
+            'specimen_signature_checked_at' => $record->specimen_signature_checked_at?->toISOString(),
+            'specimen_signature_notes' => $record->specimen_signature_notes,
+            'claiming_status' => $record->claiming_status,
+            'claimed_at' => $record->claimed_at?->toISOString(),
+            'claimed_by' => $record->claimed_by,
+            'participation_status' => $record->participation_status,
+            'participation_progress' => $record->participation_progress,
+            'completion_status' => $record->completion_status,
+            'completion_date' => $record->completion_date?->format('Y-m-d'),
             'data' => $details ?? [],
             'details_locked' => $details === null,
             'submitted_at' => $record->submitted_at?->toISOString(),

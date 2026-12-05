@@ -12,7 +12,7 @@
     <title>Applicant Portal | Barangay Paglaum</title>
     <link rel="stylesheet" href="{{ $appBase }}/applicant.css?v=6">
     <script src="{{ $appBase }}/password-toggle.js" defer></script>
-    <script src="{{ $appBase }}/applicant.js?v=14" defer></script>
+    <script src="{{ $appBase }}/applicant.js?v=15" defer></script>
 </head>
 <body>
     <div class="upload-progress is-indeterminate" id="uploadProgress" role="progressbar" aria-label="Submitting application" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
@@ -80,6 +80,7 @@
                                     <label>Grade / year level<input name="Grade / year level" placeholder="Grade 11, Grade 12, or college year" required maxlength="80"></label>
                                     <label>Course or strand<input name="Course or strand" required maxlength="120"></label>
                                     <label>School year<input name="School year" placeholder="2026-2027" required maxlength="20"></label>
+                                    <label>Assistance period<input name="Assistance period" maxlength="120" placeholder="Leave blank to use school year"></label>
                                     <label>Household size<input name="Household size" type="number" min="1" max="50" required></label>
                                     <label>Monthly household income (PHP)<input name="Monthly household income" type="number" min="0" step="0.01" required></label>
                                     <label>Parent or guardian<input name="Parent or guardian" required maxlength="150"></label>
@@ -97,6 +98,7 @@
                                     <label class="span-2">Complete address<input name="Complete address" required maxlength="255"></label>
                                     <label>Assistance program<select name="Assistance program" id="applicationProgram" required><option value="">Select assistance program</option></select></label>
                                     <label>Requested assistance<input name="Requested assistance" required maxlength="180"></label>
+                                    <label>Assistance period<input name="Assistance period" maxlength="120"></label>
                                     <label class="span-2">Additional information<textarea name="Application details" rows="3" maxlength="1500"></textarea></label>
                                 </div>
                             </fieldset>
@@ -110,6 +112,7 @@
                                     <label>Estimated capital (PHP)<input name="Estimated capital" type="number" min="0" step="0.01" required></label>
                                     <label>Expected workers<input name="Expected workers" type="number" min="0" step="1" required></label>
                                     <label>Support requested<input name="Support requested" required maxlength="180"></label>
+                                    <label>Assistance period<input name="Assistance period" maxlength="120"></label>
                                     <label class="span-2">Project description<textarea name="Project description" rows="3" required maxlength="2000"></textarea></label>
                                 </div>
                             </fieldset>

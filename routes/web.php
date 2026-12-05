@@ -208,7 +208,7 @@ Route::middleware(['portal.guard', 'active'])->group(function () {
     Route::get('/records/{record}/history', [ProgramManagementController::class, 'history'])->middleware('role:administrator,staff');
     Route::get('/records/{record}/documents/{document}', [ApplicationDocumentController::class, 'view'])->middleware('role:administrator,staff');
     Route::patch('/records/{record}/verification', [ProgramManagementController::class, 'verifyDocuments'])->middleware('role:administrator,staff');
-    Route::patch('/records/{record}', [ProgramManagementController::class, 'update'])->middleware('role:administrator');
+    Route::patch('/records/{record}', [ProgramManagementController::class, 'update'])->middleware('role:administrator,staff');
     Route::get('/qualification-rules', [ProgramQualificationRuleController::class, 'index'])->middleware('role:administrator,staff');
     Route::middleware('role:administrator')->group(function (): void {
         Route::put('/qualification-rules/{program}', [ProgramQualificationRuleController::class, 'update']);

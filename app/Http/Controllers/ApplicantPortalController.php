@@ -7,6 +7,7 @@ use App\Models\LivelihoodApplication;
 use App\Models\StudentApplication;
 use App\Models\ProgramQualificationRule;
 use App\Support\ApplicationRequirements;
+use App\Support\ApplicationDuplicate;
 use App\Support\ApplicantNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,6 +64,14 @@ class ApplicantPortalController extends Controller
                     'reference' => $record->reference,
                     'program' => $type === 'livelihood' ? ($details['Support requested'] ?? $record->program) : $record->program,
                     'status' => $record->status,
+                    'assistance_period' => $record->assistance_period,
+                    'residency_status' => $record->residency_status,
+                    'specimen_signature_status' => $record->specimen_signature_status,
+                    'claiming_status' => $record->claiming_status,
+                    'participation_status' => $record->participation_status,
+                    'participation_progress' => $record->participation_progress,
+                    'completion_status' => $record->completion_status,
+                    'completion_date' => $record->completion_date?->format('Y-m-d'),
                     'data' => $details,
                     'details_locked' => $detailsLocked,
                     'required_documents' => $requiredDocuments,
@@ -108,16 +117,20 @@ class ApplicantPortalController extends Controller
         }
 
         $type = $request->input('type');
+        $period = ApplicationDuplicate::applyPeriod($data, $type);
+        $request->merge(['data' => $data]);
         $name = $type === 'livelihood'
             ? trim((string) ($data['Applicant / owner name'] ?? ''))
             : trim(implode(' ', array_filter([$data['First name'] ?? '', $data['Middle name'] ?? '', $data['Last name'] ?? ''])));
         $model = self::APPLICATION_MODELS[$type];
         $duplicate = null;
 
-        if (in_array($type, ['student', 'beneficiary'], true) && $name !== '' && ! empty($data['Birth date'])) {
-            $duplicate = $model::query()->where('full_name', $name)->whereDate('birth_date', $data['Birth date'])->first();
-        } elseif ($type === 'livelihood' && $name !== '' && ! empty($data['Business / project name'])) {
-            $duplicate = $model::query()->where('full_name', $name)->where('project_name', $data['Business / project name'])->first();
+        if ($name !== '' && ! empty($data['Birth date'] ?? $data['Business / project name'] ?? null)) {
+            $matches = ApplicationDuplicate::query($model, $type, $name, $data, $period);
+            if ((clone $matches)->where('status', 'Released')->exists()) {
+                return response()->json(['message' => 'Assistance for this applicant, program, and period has already been released. A new application may be submitted for a different period or program.'], 422);
+            }
+            $duplicate = $matches->first();
         }
 
         if ($duplicate) {

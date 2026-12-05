@@ -7,6 +7,7 @@ use App\Models\BeneficiaryApplication;
 use App\Models\LivelihoodApplication;
 use App\Models\ProgramRecord;
 use App\Models\StudentApplication;
+use App\Support\ApplicationDuplicate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -223,6 +224,8 @@ class ApplicationRecordController extends Controller
             ],
         };
         $request->validate($specificRules);
+        $request->validate(['data.Assistance period' => 'nullable|string|max:120']);
+        $period = isset(self::APPLICATION_MODELS[$type]) ? ApplicationDuplicate::applyPeriod($data, $type) : null;
         if ($type === 'training' && ($data['audience'] ?? null) === 'student' && ($data['date'] ?? '') < now()->toDateString()) {
             return response()->json(['message' => 'Educational assistance appointment schedules must be today or a future date.'], 422);
         }
@@ -233,7 +236,11 @@ class ApplicationRecordController extends Controller
 
         if ($type === 'student' || $type === 'beneficiary') {
             $model = self::APPLICATION_MODELS[$type];
-            $duplicate = $model::query()->where('full_name', $name)->whereDate('birth_date', $data['Birth date'])->first();
+            $matches = ApplicationDuplicate::query($model, $type, $name, $data, $period);
+            if ((clone $matches)->where('status', 'Released')->exists()) {
+                return response()->json(['message' => 'Assistance for this applicant, program, and period has already been released.'], 422);
+            }
+            $duplicate = $matches->first();
             if ($duplicate) return response()->json(['message' => 'A matching application already exists (' . $duplicate->reference . ').'], 422);
 
             if ($type === 'student') {
@@ -263,7 +270,7 @@ class ApplicationRecordController extends Controller
                 }
             }
 
-            $program = $data['Assistance program'] ?? $data['Support requested'] ?? null;
+            $program = $data['Assistance program'] ?? $data['Support requested'] ?? $data['Requested support'] ?? null;
             $prefix = $type === 'student' ? 'EDU' : 'BEN';
             $applicantAccount = $request->user('applicant');
             $record = $model::create([
@@ -272,6 +279,7 @@ class ApplicationRecordController extends Controller
                 'full_name' => $name,
                 'birth_date' => $data['Birth date'],
                 'program' => $program,
+                'assistance_period' => $period,
                 'status' => 'Pending',
                 'data' => $data,
             ]);
@@ -281,8 +289,11 @@ class ApplicationRecordController extends Controller
         }
 
         if ($type === 'livelihood') {
-            $duplicate = LivelihoodApplication::query()->where('full_name', $name)
-                ->where('project_name', $data['Business / project name'])->first();
+            $matches = ApplicationDuplicate::query(LivelihoodApplication::class, $type, $name, $data, $period);
+            if ((clone $matches)->where('status', 'Released')->exists()) {
+                return response()->json(['message' => 'Assistance for this applicant, project, program, and period has already been released.'], 422);
+            }
+            $duplicate = $matches->first();
             if ($duplicate) return response()->json(['message' => 'A matching livelihood record already exists (' . $duplicate->reference . ').'], 422);
 
             $applicantAccount = $request->user('applicant');
@@ -292,6 +303,7 @@ class ApplicationRecordController extends Controller
                 'full_name' => $name,
                 'project_name' => $data['Business / project name'],
                 'program' => $data['Support requested'] ?? null,
+                'assistance_period' => $period,
                 'status' => 'Pending',
                 'data' => $data,
             ]);
@@ -610,6 +622,16 @@ class ApplicationRecordController extends Controller
             'status' => $record->status,
             'release_date' => $record->release_date?->format('Y-m-d'),
             'release_amount' => $record->release_amount,
+            'assistance_period' => $record->assistance_period,
+            'residency_status' => $record->residency_status,
+            'residency_notes' => $record->residency_notes,
+            'specimen_signature_status' => $record->specimen_signature_status,
+            'specimen_signature_notes' => $record->specimen_signature_notes,
+            'claiming_status' => $record->claiming_status,
+            'participation_status' => $record->participation_status,
+            'participation_progress' => $record->participation_progress,
+            'completion_status' => $record->completion_status,
+            'completion_date' => $record->completion_date?->format('Y-m-d'),
             'data' => $details ?? [],
             'details_locked' => $details === null,
             'submitted_at' => $record->submitted_at?->toISOString(),

@@ -37,6 +37,23 @@
     const formatDateTime = (value) => value ? new Date(value).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
     const statusClass = (value) => `status-${String(value || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
     const statusPill = (value) => `<span class="status-pill ${statusClass(value)}">${escapeHtml(value || 'Pending')}</span>`;
+    const applicationChecks = (record) => `<small>Period: ${escapeHtml(record.assistance_period || appData(record)['Assistance period'] || 'Not specified')}</small><small>Residency: ${escapeHtml(record.residency_status || 'Pending Verification')} · Signature: ${escapeHtml(record.specimen_signature_status || 'Pending Verification')} · Claiming: ${escapeHtml(record.claiming_status || 'Not yet released')}</small>`;
+    const recordStatusFields = (type) => {
+        const fields = {
+            residency_status: document.querySelector('#residencyStatus').value,
+            residency_notes: document.querySelector('#residencyNotes').value.trim() || null,
+            specimen_signature_status: document.querySelector('#specimenSignatureStatus').value,
+            specimen_signature_notes: document.querySelector('#specimenSignatureNotes').value.trim() || null,
+            claiming_status: document.querySelector('#claimingStatus').value,
+        };
+        if (type === 'livelihood') {
+            fields.participation_status = document.querySelector('#participationStatus').value;
+            fields.participation_progress = Number(document.querySelector('#participationProgress').value || 0);
+            fields.completion_status = document.querySelector('#completionStatus').value;
+            fields.completion_date = document.querySelector('#completionDate').value || null;
+        }
+        return fields;
+    };
     const hasAdministratorAccess = () => state.user?.role === 'administrator';
     const isAdministrator = () => portalRole === 'administrator' && hasAdministratorAccess();
     const canReviewDocuments = () => hasAdministratorAccess() || state.user?.role === 'staff';
@@ -270,7 +287,7 @@
             const attendance = attendanceSummary(record);
             const data = appData(record);
             const reason = qualification.rule ? `${qualification.missing.length ? `Missing ${qualification.missing.length} document(s)` : 'Documents verified'} · ${qualification.attended ? 'activity attended' : `Awaiting ${qualification.rule.required_activity}`}` : 'No qualification rule assigned';
-            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(data['School name'] || '—')}<small>${escapeHtml(record.program || '')} · ${escapeHtml(data['Grade / year level'] || '')}</small></td><td>${documentFollowUp(record)}${documentReviewSummary(record)}<span class="qual-pill ${attendance.attended ? 'qual-ready' : 'qual-waiting'}">${escapeHtml(attendance.label)}</span><small>${escapeHtml(attendance.detail)}</small></td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(data['School name'] || '—')}<small>${escapeHtml(record.program || '')} · ${escapeHtml(data['Grade / year level'] || '')}</small>${applicationChecks(record)}</td><td>${documentFollowUp(record)}${documentReviewSummary(record)}<span class="qual-pill ${attendance.attended ? 'qual-ready' : 'qual-waiting'}">${escapeHtml(attendance.label)}</span><small>${escapeHtml(attendance.detail)}</small></td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
         }).join('');
         document.querySelector('#studentRows').closest('table').querySelector('thead th:nth-child(3)').textContent = 'Attendance';
         document.querySelector('#studentRows').innerHTML = rowsOrEmpty(html, 6, 'No student applications match this search.');
@@ -291,7 +308,7 @@
             const reason = qualification.rule
                 ? `${qualification.missing.length ? `Missing ${qualification.missing.length} document(s)` : 'Documents verified'} · ${qualification.attended ? 'activity attended' : `Awaiting ${qualification.rule.required_activity}`}`
                 : 'No qualification rule assigned';
-            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(record.program || '—')}<small>${escapeHtml(data['Requested assistance'] || '')}</small></td><td>${documentFollowUp(record)}${documentReviewSummary(record)}<span class="qual-pill ${attendance.attended ? 'qual-ready' : 'qual-waiting'}">${escapeHtml(attendance.label)}</span><small>${escapeHtml(attendance.detail)}</small></td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(record.program || '—')}<small>${escapeHtml(data['Requested assistance'] || '')}</small>${applicationChecks(record)}</td><td>${documentFollowUp(record)}${documentReviewSummary(record)}<span class="qual-pill ${attendance.attended ? 'qual-ready' : 'qual-waiting'}">${escapeHtml(attendance.label)}</span><small>${escapeHtml(attendance.detail)}</small></td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
         }).join('');
         document.querySelector('#beneficiaryRows').closest('table').querySelector('thead th:nth-child(3)').textContent = 'Attendance';
         document.querySelector('#beneficiaryRows').innerHTML = rowsOrEmpty(html, 6, 'No beneficiary applications match this search.');
@@ -303,7 +320,7 @@
         const html = filtered.map((record) => {
             const data = appData(record);
             const attended = state.attendance.filter((entry) => appData(entry).participantReference === record.reference).length;
-            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(record.project_name || '—')}<small>${escapeHtml(data['Business type'] || '')}</small></td><td>${escapeHtml(record.program || '—')}${documentFollowUp(record)}${documentReviewSummary(record)}</td><td>${attended} attendance record(s)</td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
+            return `<tr><td><strong>${escapeHtml(record.full_name)}</strong><small>${escapeHtml(record.reference)} · ${escapeHtml(data['Contact number'] || '')}</small></td><td>${escapeHtml(record.project_name || '—')}<small>${escapeHtml(data['Business type'] || '')}</small>${applicationChecks(record)}</td><td>${escapeHtml(record.program || '—')}${documentFollowUp(record)}${documentReviewSummary(record)}</td><td>${escapeHtml(record.participation_status || 'Registered')} · ${Number(record.participation_progress || 0)}%<small>${escapeHtml(record.completion_status || 'Not completed')} · ${formatDate(record.completion_date)}</small><small>${attended} attendance record(s)</small></td><td>${record.release_date ? `${formatDate(record.release_date)}<small>${record.release_amount ?? ''}</small>` : '—'}</td><td>${statusPill(record.status)}</td><td><div class="row-actions">${recordActions(record)}</div></td></tr>`;
         }).join('');
         document.querySelector('#livelihoodRows').innerHTML = rowsOrEmpty(html, 7, 'No livelihood participants match this search.');
     };
@@ -474,6 +491,19 @@
         document.querySelector('#reviewSubmit').textContent = administratorReview ? 'Save decision' : 'Save document check';
         document.querySelector('#reviewTitle').textContent = record.full_name;
         document.querySelector('#reviewReference').textContent = `${record.reference} · ${type === 'beneficiary' ? record.program : record.project_name}`;
+        document.querySelector('#assistancePeriod').value = record.assistance_period || data['Assistance period'] || 'Not specified';
+        document.querySelector('#residencyStatus').value = record.residency_status || 'Pending Verification';
+        document.querySelector('#residencyNotes').value = record.residency_notes || '';
+        document.querySelector('#specimenSignatureStatus').value = record.specimen_signature_status || 'Pending Verification';
+        document.querySelector('#specimenSignatureNotes').value = record.specimen_signature_notes || '';
+        document.querySelector('#claimingStatus').value = record.claiming_status || 'Not yet released';
+        ['participationStatusField', 'participationProgressField', 'completionStatusField', 'completionDateField'].forEach((id) => {
+            document.querySelector(`#${id}`).hidden = type !== 'livelihood';
+        });
+        document.querySelector('#participationStatus').value = record.participation_status || 'Registered';
+        document.querySelector('#participationProgress').value = record.participation_progress ?? 0;
+        document.querySelector('#completionStatus').value = record.completion_status || 'Not completed';
+        document.querySelector('#completionDate').value = record.completion_date || '';
         const originalProgram = data['Assistance program'] || record.program;
         let selectedRuleProgram = data['Qualification rule program'] || (state.rules.some((item) => item.program === originalProgram) ? originalProgram : type === 'student' && state.rules.some((item) => item.program === 'Educational assistance') ? 'Educational assistance' : '');
         const fields = type === 'student'
@@ -853,8 +883,9 @@
             if (!isAdministrator()) {
                 try {
                     await api(`records/${record.id}/verification`, { method: 'PATCH', body: JSON.stringify({ verifiedRequirements, receivedDocuments, attendanceReference }) });
+                    await api(`records/${record.id}`, { method: 'PATCH', body: JSON.stringify(recordStatusFields(type)) });
                     document.querySelector('#reviewDialog').close();
-                    showToast(record.intake_channel === 'Walk-in' ? 'Walk-in document checklist saved. To be followed remains for unchecked documents.' : 'Document pre-approval saved with the staff attendance proof. The application is still awaiting the administrator decision.');
+                    showToast('Document checks and applicant status updates saved. Application decisions remain with the administrator.');
                     await loadWorkspace();
                 } catch (error) {
                     document.querySelector('#reviewMessage').textContent = error.message;
@@ -888,7 +919,7 @@
             if (releaseAmount !== '') data['Release amount'] = Number(releaseAmount);
             if (releaseDate) data['Release date'] = releaseDate;
             try {
-                await api(`records/${record.id}`, { method: 'PATCH', body: JSON.stringify({ status: document.querySelector('#reviewStatus').value, data }) });
+                await api(`records/${record.id}`, { method: 'PATCH', body: JSON.stringify({ ...recordStatusFields(type), status: document.querySelector('#reviewStatus').value, data }) });
                 document.querySelector('#reviewDialog').close();
                 showToast('Application review saved.');
                 await loadWorkspace();
