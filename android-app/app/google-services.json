@@ -1,0 +1,29 @@
+{
+    "project_info": {
+        "project_number": "514590173160",
+        "project_id": "paglaum-portal",
+        "storage_bucket": "paglaum-portal.firebasestorage.app"
+    },
+    "client": [
+        {
+            "client_info": {
+                "mobilesdk_app_id": "1:514590173160:android:ff31fb847c0a48d9d6265d",
+                "android_client_info": {
+                    "package_name": "ph.paglaum.portal"
+                }
+            },
+            "oauth_client": [],
+            "api_key": [
+                {
+                    "current_key": "AIzaSyAUps04O4vl3jEAMswhB0wTK6WiFDvSs38"
+                }
+            ],
+            "services": {
+                "appinvite_service": {
+                    "other_platform_oauth_client": []
+                }
+            }
+        }
+    ],
+    "configuration_version": "1"
+}
