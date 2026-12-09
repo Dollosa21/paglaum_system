@@ -31,15 +31,20 @@ class ApplicationDocumentController extends Controller
         $attachment = collect($details['Uploaded documents'] ?? [])->firstWhere('id', $document);
         abort_unless(is_array($attachment) && isset($attachment['path']) && is_string($attachment['path']) && $attachment['path'] !== '', 404);
 
-        $expectedDirectory = 'application-documents/' . $application->reference . '/';
+        $expectedDirectory = 'application-documents/'.$application->reference.'/';
         $path = str_replace('\\', '/', $attachment['path']);
         abort_unless(Str::startsWith($path, $expectedDirectory) && ! in_array('..', explode('/', $path), true), 404);
         $disk = Storage::disk('local');
         abort_unless($disk->exists($path), 404);
-        $mime = $disk->mimeType($path);
-        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 404);
         $filename = basename(str_replace('\\', '/', (string) ($attachment['name'] ?? 'supporting-document')));
         $filename = preg_replace('/[\r\n"\\\\]+/', '_', $filename) ?: 'supporting-document';
+        $mime = match (strtolower(pathinfo($filename, PATHINFO_EXTENSION))) {
+            'pdf' => 'application/pdf',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            default => $attachment['mime'] ?? null,
+        };
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 404);
 
         return $disk->response(
             $path,
