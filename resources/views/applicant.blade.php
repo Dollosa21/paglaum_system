@@ -12,7 +12,7 @@
     <title>Applicant Portal | Barangay Paglaum</title>
     <link rel="stylesheet" href="{{ $appBase }}/applicant.css?v=9">
     <script src="{{ $appBase }}/password-toggle.js" defer></script>
-    <script src="{{ $appBase }}/applicant.js?v=18" defer></script>
+    <script src="{{ $appBase }}/applicant.js?v=19" defer></script>
 </head>
 <body>
     <div class="upload-progress is-indeterminate" id="uploadProgress" role="progressbar" aria-label="Submitting application" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
