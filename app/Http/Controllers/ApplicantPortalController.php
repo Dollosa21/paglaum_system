@@ -52,7 +52,7 @@ class ApplicantPortalController extends Controller
                 $details = $record->safeData();
                 $detailsLocked = $details === null;
                 $details ??= [];
-                $uploaded = $details['Uploaded documents'] ?? [];
+                $uploaded = \App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []);
                 $details['Uploaded documents'] = array_map(fn (array $document): array => Arr::except($document, ['path']), $uploaded);
                 $program = $details['Assistance program'] ?? $record->program;
                 $requirements = $detailsLocked ? ['required_documents' => []] : ApplicationRequirements::for($type, $program);
@@ -177,7 +177,7 @@ class ApplicantPortalController extends Controller
                 $program = $details['Assistance program'] ?? $details['Support requested'] ?? $application->program ?? 'assistance';
                 ApplicantNotificationService::submitted($application->user_id, $application->reference, $program);
                 $requirements = ApplicationRequirements::for($type, $program)['required_documents'];
-                $uploadedTypes = array_unique(array_column($details['Uploaded documents'] ?? [], 'type'));
+                $uploadedTypes = array_unique(array_column(\App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []), 'type'));
                 ApplicantNotificationService::missingDocuments(
                     $application->user_id,
                     $application->reference,
@@ -215,7 +215,7 @@ class ApplicantPortalController extends Controller
         ]);
         $program = $details['Assistance program'] ?? $application->program;
         $required = ApplicationRequirements::for($type, $program)['required_documents'];
-        $uploadedTypes = array_unique(array_column($details['Uploaded documents'] ?? [], 'type'));
+        $uploadedTypes = array_unique(array_column(\App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []), 'type'));
         $missing = array_values(array_diff($required, $uploadedTypes));
         foreach ($validated['documents'] as $document) {
             if (! in_array($document['type'], $missing, true)) {
@@ -231,7 +231,7 @@ class ApplicantPortalController extends Controller
             $application->refresh();
             $details = $application->safeData() ?? [];
             $required = ApplicationRequirements::for($type, $details['Assistance program'] ?? $application->program)['required_documents'];
-            $uploadedTypes = array_unique(array_column($details['Uploaded documents'] ?? [], 'type'));
+            $uploadedTypes = array_unique(array_column(\App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []), 'type'));
             if (array_diff($required, $uploadedTypes)) {
                 ApplicantNotificationService::missingDocuments(
                     $application->user_id,
@@ -271,7 +271,7 @@ class ApplicantPortalController extends Controller
 
         $details = $application->safeData();
         if ($details === null) throw new \RuntimeException('Application details became locked while documents were being uploaded.');
-        $details['Uploaded documents'] = array_merge($details['Uploaded documents'] ?? [], $uploadedDocuments);
+        $details['Uploaded documents'] = array_merge(\App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []), $uploadedDocuments);
         $application->data = $details;
         $application->save();
 
