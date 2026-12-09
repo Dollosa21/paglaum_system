@@ -271,7 +271,7 @@ class ApplicantPortalController extends Controller
 
         $details = $application->safeData();
         if ($details === null) throw new \RuntimeException('Application details became locked while documents were being uploaded.');
-        $details['Uploaded documents'] = array_merge($details['Uploaded documents'] ?? [], $uploadedDocuments);
+        $details['Uploaded documents'] = array_merge(\App\Support\ApplicationDocuments::available($details['Uploaded documents'] ?? []), $uploadedDocuments);
         $application->data = $details;
         $application->save();
 
