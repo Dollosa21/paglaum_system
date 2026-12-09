@@ -9,6 +9,7 @@ use App\Models\ProgramQualificationRule;
 use App\Models\ProgramRecord;
 use App\Models\StudentApplication;
 use App\Support\ApplicationRequirements;
+use App\Support\ApplicationDocuments;
 use App\Support\ApplicationDuplicate;
 use App\Support\ApplicantNotificationService;
 use Illuminate\Database\Eloquent\Builder;
@@ -294,7 +295,7 @@ class ProgramManagementController extends Controller
             'receivedDocuments.*' => 'required|string|max:150|distinct',
             'attendanceReference' => 'nullable|string|max:32',
         ]);
-        $uploadedTypes = array_values(array_unique(array_column($details['Uploaded documents'] ?? [], 'type')));
+        $uploadedTypes = array_values(array_unique(array_column(ApplicationDocuments::available($details['Uploaded documents'] ?? []), 'type')));
         $unuploaded = array_values(array_diff($validated['verifiedRequirements'], $uploadedTypes));
         if ($unuploaded) {
             return response()->json(['message' => 'Only documents uploaded with this application can be marked verified.'], 422);
@@ -616,7 +617,7 @@ class ProgramManagementController extends Controller
 
     private function applicationPayload(string $type, $record): array
     {
-        $details = $record->safeData();
+        $details = ApplicationDocuments::filterApplicationData($record->safeData());
         return [
             'id' => $type . '-' . $record->id,
             'type' => $type,
